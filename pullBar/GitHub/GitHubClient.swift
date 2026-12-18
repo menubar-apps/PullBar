@@ -113,6 +113,31 @@ public class GitHubClient {
         
         
         
+        // Only needed to work out which approvals still stand.
+        let currentApprovals = Defaults[.countUniqueApprovals] ? """
+        latestOpinionatedReviews(first: 50) {
+            nodes {
+                state
+                author {
+                    login
+                }
+                viewerDidAuthor
+            }
+        }
+        reviewRequests(first: 50) {
+            nodes {
+                requestedReviewer {
+                    ... on User {
+                        login
+                    }
+                    ... on Bot {
+                        login
+                    }
+                }
+            }
+        }
+        """ : ""
+
         return """
         query($searchQuery: String!) {
             search(query: $searchQuery, type: ISSUE, first: 30) {
@@ -154,6 +179,7 @@ public class GitHubClient {
                                     }
                                 }
                             }
+                            \(currentApprovals)
                             \(build)
                         }
                     }

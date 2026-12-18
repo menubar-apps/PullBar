@@ -295,10 +295,19 @@ extension AppDelegate {
         
         issueItemTitle.appendNewLine()
         
-        let approvedByMe = pull.node.reviews.edges.contains{ $0.node.viewerDidAuthor }
+        let approvedByMe: Bool
+        let approvalCount: Int
+        if Defaults[.countUniqueApprovals] {
+            let approvals = pull.node.currentApprovals
+            approvedByMe = approvals.contains { $0.viewerDidAuthor }
+            approvalCount = approvals.count
+        } else {
+            approvedByMe = pull.node.reviews.edges.contains{ $0.node.viewerDidAuthor }
+            approvalCount = pull.node.reviews.totalCount
+        }
         issueItemTitle
             .appendIcon(iconName: "check-circle", color: approvedByMe ? NSColor(named: "green")! : NSColor.secondaryLabelColor)
-            .appendString(string: " " + String(pull.node.reviews.totalCount))
+            .appendString(string: " " + String(approvalCount))
             .appendSeparator()
             .appendString(string: "+" + String(pull.node.additions ?? 0), color: NSColor(named: "green")!)
             .appendString(string: " -" + String(pull.node.deletions ?? 0), color: NSColor(named: "red")!)

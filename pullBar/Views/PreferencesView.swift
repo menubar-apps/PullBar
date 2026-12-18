@@ -19,6 +19,7 @@ struct PreferencesView: View {
 
     @Default(.showAvatar) var showAvatar
     @Default(.showLabels) var showLabels
+    @Default(.countUniqueApprovals) var countUniqueApprovals
 
     @Default(.refreshRate) var refreshRate
     @Default(.buildType) var builtType
@@ -53,6 +54,12 @@ struct PreferencesView: View {
                 HStack(alignment: .center) {
                     Text("Show Labels:").frame(width: 120, alignment: .trailing)
                     Toggle("", isOn: $showLabels)
+                }
+
+                HStack(alignment: .center) {
+                    Text("Unique approvals:").frame(width: 120, alignment: .trailing)
+                    Toggle("", isOn: $countUniqueApprovals)
+                        .help("Count each reviewer once, and ignore approvals from reviewers who were asked to review again")
                 }
 
                 HStack(alignment: .center) {
