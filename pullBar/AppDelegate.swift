@@ -24,7 +24,11 @@ class AppDelegate: NSObject, NSApplicationDelegate {
     var aboutWindow: NSWindow!
     
     var timer: Timer? = nil
-    
+
+    private var isMenuOpen = false
+    /// A rebuild that arrived while the menu was open, applied once it closes.
+    private var pendingMenuUpdate: (() -> Void)?
+
     func applicationDidFinishLaunching(_ aNotification: Notification) {
         migrateCategoriesIfNeeded()
 
@@ -39,6 +43,7 @@ class AppDelegate: NSObject, NSApplicationDelegate {
         statusButton.imagePosition = NSControl.ImagePosition.imageLeft
         
         statusBarItem.menu = menu
+        menu.delegate = self
         
         timer = Timer.scheduledTimer(
             timeInterval: Double(Defaults[.refreshRate] * 60),
@@ -144,8 +149,10 @@ extension AppDelegate {
         NSLog("Refreshing menu")
 
         if (githubToken == "") {
-            self.menu.removeAllItems()
-            addMenuFooterItems()
+            updateMenu {
+                self.menu.removeAllItems()
+                self.addMenuFooterItems()
+            }
             return
         }
 
@@ -168,48 +175,58 @@ extension AppDelegate {
         }
 
         group.notify(queue: .main) {
-            // An empty NSMenu will not open, so hold the previous items until
-            // the new ones are ready to replace them.
-            self.menu.removeAllItems()
-            self.statusBarItem.button?.title = ""
-
-            // Only categories that actually have pull requests are rendered.
-            let visibleCategories = categories.filter { !(pullsByCategory[$0.id] ?? []).isEmpty }
-
-            for (index, category) in visibleCategories.enumerated() {
-                let pulls = pullsByCategory[category.id] ?? []
-                let headerTitle = "\(category.displayName) (\(pulls.count))"
-
-                if category.asSubmenu {
-                    let parent = NSMenuItem(title: headerTitle, action: nil, keyEquivalent: "")
-                    let submenu = NSMenu()
-                    for pull in pulls {
-                        self.addMenuItems(pull: pull, to: submenu)
-                    }
-                    parent.submenu = submenu
-                    self.menu.addItem(parent)
-                } else {
-                    self.menu.addItem(NSMenuItem(title: headerTitle, action: nil, keyEquivalent: ""))
-                    for pull in pulls {
-                        self.addMenuItems(pull: pull, to: self.menu)
-                    }
-                }
-
-                // Keep adjacent submenu categories grouped: no separator between
-                // two consecutive submenu items.
-                let next = index + 1 < visibleCategories.count ? visibleCategories[index + 1] : nil
-                let groupedWithNext = category.asSubmenu && (next?.asSubmenu ?? false)
-                if !groupedWithNext {
-                    self.menu.addItem(.separator())
-                }
-            }
-
             let counterCount = (pullsByCategory[counter] ?? []).count
-            if counterCount > 0 {
-                self.statusBarItem.button?.title = String(counterCount)
-            }
+            self.statusBarItem.button?.title = counterCount > 0 ? String(counterCount) : ""
 
-            self.addMenuFooterItems()
+            self.updateMenu {
+                // An empty NSMenu will not open, so hold the previous items until
+                // the new ones are ready to replace them.
+                self.menu.removeAllItems()
+
+                // Only categories that actually have pull requests are rendered.
+                let visibleCategories = categories.filter { !(pullsByCategory[$0.id] ?? []).isEmpty }
+
+                for (index, category) in visibleCategories.enumerated() {
+                    let pulls = pullsByCategory[category.id] ?? []
+                    let headerTitle = "\(category.displayName) (\(pulls.count))"
+
+                    if category.asSubmenu {
+                        let parent = NSMenuItem(title: headerTitle, action: nil, keyEquivalent: "")
+                        let submenu = NSMenu()
+                        for pull in pulls {
+                            self.addMenuItems(pull: pull, to: submenu)
+                        }
+                        parent.submenu = submenu
+                        self.menu.addItem(parent)
+                    } else {
+                        self.menu.addItem(NSMenuItem(title: headerTitle, action: nil, keyEquivalent: ""))
+                        for pull in pulls {
+                            self.addMenuItems(pull: pull, to: self.menu)
+                        }
+                    }
+
+                    // Keep adjacent submenu categories grouped: no separator between
+                    // two consecutive submenu items.
+                    let next = index + 1 < visibleCategories.count ? visibleCategories[index + 1] : nil
+                    let groupedWithNext = category.asSubmenu && (next?.asSubmenu ?? false)
+                    if !groupedWithNext {
+                        self.menu.addItem(.separator())
+                    }
+                }
+
+                self.addMenuFooterItems()
+            }
+        }
+    }
+
+    /// Rebuilding an open menu leaves blank space at the bottom, because AppKit
+    /// counts a hidden Option alternate in its height. Wait until it closes.
+    private func updateMenu(_ rebuild: @escaping () -> Void) {
+        if isMenuOpen {
+            pendingMenuUpdate = rebuild
+        } else {
+            pendingMenuUpdate = nil
+            rebuild()
         }
     }
 
@@ -537,5 +554,21 @@ extension AppDelegate {
                   fraction: 1.0)
         newImage.unlockFocus()
         return newImage
+    }
+}
+
+extension AppDelegate: NSMenuDelegate {
+    func menuWillOpen(_ menu: NSMenu) {
+        isMenuOpen = true
+    }
+
+    func menuDidClose(_ menu: NSMenu) {
+        isMenuOpen = false
+        // Deferred so a clicked item's action is sent before its menu is rebuilt.
+        DispatchQueue.main.async {
+            guard !self.isMenuOpen, let rebuild = self.pendingMenuUpdate else { return }
+            self.pendingMenuUpdate = nil
+            rebuild()
+        }
     }
 }
