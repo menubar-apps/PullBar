@@ -23,6 +23,7 @@ If you liked the PullBar, check the [PullBar Pro](https://menubar-apps.github.io
 
  - shows pull requests grouped into customizable categories (assigned, created, review requested or any GitHub search query);
  - for each pull request shows title, number, project, author, number of approvals, number of added/deleted lines and how long ago this PR was created;
+ - optionally counts only unique, current approvals: one per reviewer, ignoring those who were asked to review again (Preferences → General → Unique approvals);
  - hold Option while the menu is open, then click a pull request to copy its URL;
  - show check suites information.
 
