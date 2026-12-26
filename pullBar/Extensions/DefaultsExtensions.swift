@@ -27,6 +27,12 @@ extension Defaults.Keys {
 
     static let showAvatar = Key<Bool>("showAvatar", default: false)
     static let showLabels = Key<Bool>("showLabels", default: true)
+    // The outcome of a pull request's checks, see `ChecksStatus`.
+    static let showStatusIcon = Key<Bool>("showStatusIcon", default: true)
+    // By creation date, in the menu and for "Open all PRs". False is newest first.
+    static let oldestFirst = Key<Bool>("oldestFirst", default: true)
+    // "Open all PRs" at the top of the menu, when it lists more than one.
+    static let showOpenAll = Key<Bool>("showOpenAll", default: true)
     static let countUniqueApprovals = Key<Bool>("countUniqueApprovals", default: false)
 
     static let refreshRate = Key<Int>("refreshRate", default: 5)
@@ -34,6 +40,8 @@ extension Defaults.Keys {
     // Which count is shown next to the menubar icon: the id of a category, or
     // `counterNone`.
     static let counterSelection = Key<String>("counterSelection", default: BuiltinTemplate.reviewRequested.seedId)
+    // Splits that count into passed, running and failed checks, see `ChecksStatus`.
+    static let counterByChecks = Key<Bool>("counterByChecks", default: false)
 
     static let notifyNewPulls = Key<Bool>("notifyNewPulls", default: false)
     static let playSoundOnNewPulls = Key<Bool>("playSoundOnNewPulls", default: false)
@@ -162,11 +170,11 @@ enum BuildType: String, Defaults.Serializable, CaseIterable, Identifiable {
 
         switch self {
         case .checks:
-            return "checks"
+            return "Checks"
         case .commitStatus:
-            return "commit statuses"
+            return "Commit statuses"
         case .none:
-            return "none"
+            return "None"
         }
     }
 }
