@@ -15,8 +15,9 @@ public class GitHubClient {
     @FromKeychain(.githubToken) var githubToken
     
     /// Fetches open pull requests matching a category's search `filter`, wrapped in
-    /// the standard `is:open is:pr ... archived:false` query.
-    func getPulls(filter: String, completion:@escaping (([Edge]) -> Void)) -> Void {
+    /// the standard `is:open is:pr ... archived:false` query. Passes nil when the
+    /// request fails, so a failure is not mistaken for "no pull requests".
+    func getPulls(filter: String, completion:@escaping (([Edge]?) -> Void)) -> Void {
 
         if (githubToken == "") {
             completion([Edge]())
@@ -43,7 +44,7 @@ public class GitHubClient {
                     completion(prs.data.search.edges)
                 case .failure(let error):
                     sendNotification(body: error.localizedDescription)
-                    completion([Edge]())
+                    completion(nil)
                     print(error)
                 }
             }
@@ -110,9 +111,34 @@ public class GitHubClient {
         default:
             build = ""
         }
+
         
         
-        
+        // Only needed to work out which approvals still stand.
+        let currentApprovals = Defaults[.countUniqueApprovals] ? """
+        latestOpinionatedReviews(first: 50) {
+            nodes {
+                state
+                author {
+                    login
+                }
+                viewerDidAuthor
+            }
+        }
+        reviewRequests(first: 50) {
+            nodes {
+                requestedReviewer {
+                    ... on User {
+                        login
+                    }
+                    ... on Bot {
+                        login
+                    }
+                }
+            }
+        }
+        """ : ""
+
         return """
         query($searchQuery: String!) {
             search(query: $searchQuery, type: ISSUE, first: 30) {
@@ -154,6 +180,17 @@ public class GitHubClient {
                                     }
                                 }
                             }
+                            # Aliased, so it is there with every Build Information choice, "none" included.
+                            checksRollup: commits(last: 1) {
+                                nodes {
+                                    commit {
+                                        statusCheckRollup {
+                                            state
+                                        }
+                                    }
+                                }
+                            }
+                            \(currentApprovals)
                             \(build)
                         }
                     }

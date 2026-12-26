@@ -5,7 +5,7 @@
 //  Created by Pavel Makhov on 2021-11-10.
 //
 
-import Foundation
+import AppKit
 
 struct GraphQlSearchResp: Codable {
     var data: Data
@@ -58,12 +58,19 @@ struct Pull: Codable {
     var deletions: Int?
     var additions: Int?
     var reviews: Review
+    var latestOpinionatedReviews: Nodes<OpinionatedReview>?
+    var reviewRequests: Nodes<ReviewRequest>?
     var author: User?
     var repository: Repository
     var commits: CommitsNodes?
+    var checksRollup: CommitsNodes?
     var labels: Nodes<Label>
     var isDraft: Bool
     var isReadByViewer: Bool
+
+    var checksStatus: ChecksStatus {
+        ChecksStatus(state: checksRollup?.nodes.first?.commit.statusCheckRollup?.state)
+    }
     
     enum CodingKeys: String, CodingKey {
         case url
@@ -74,9 +81,12 @@ struct Pull: Codable {
         case deletions
         case additions
         case reviews
+        case latestOpinionatedReviews
+        case reviewRequests
         case author
         case repository
         case commits
+        case checksRollup
         case labels
         case isDraft
         case isReadByViewer
@@ -117,6 +127,35 @@ struct UserNode: Codable {
     enum CodingKeys: String, CodingKey {
         case author
         case viewerDidAuthor
+    }
+}
+
+struct OpinionatedReview: Codable, Hashable {
+    var state: String
+    var author: Reviewer?
+    var viewerDidAuthor: Bool
+}
+
+struct ReviewRequest: Codable, Hashable {
+    var requestedReviewer: Reviewer?
+}
+
+/// A review author or requested reviewer. `login` is absent for requested teams.
+struct Reviewer: Codable, Hashable {
+    var login: String?
+}
+
+extension Pull {
+    /// Latest approve / request-changes review of each reviewer that is still an
+    /// approval, leaving out reviewers who have since been asked to review again.
+    var currentApprovals: [OpinionatedReview] {
+        let reRequested = Set((reviewRequests?.nodes ?? []).compactMap { $0.requestedReviewer?.login })
+
+        return (latestOpinionatedReviews?.nodes ?? []).filter { review in
+            guard review.state == "APPROVED" else { return false }
+            guard let login = review.author?.login else { return true }
+            return !reRequested.contains(login)
+        }
     }
 }
 
@@ -249,11 +288,55 @@ struct Label: Codable, Hashable {
 
 struct StatusCheckRollup: Codable, Hashable {
     var state: String
-    var contexts: ContextNodes
+    var contexts: ContextNodes?
     
     enum CodingKeys: String, CodingKey {
         case state
         case contexts
+    }
+}
+
+/// The outcome of all checks of a pull request, in the order the menubar counts them.
+enum ChecksStatus: String, CaseIterable {
+    case passed
+    case running
+    case failed
+
+    /// `state` is GitHub's `StatusState`, nil for a pull request without checks: nothing holds that one back.
+    init(state: String?) {
+        switch state {
+        case "FAILURE", "ERROR": self = .failed
+        case "PENDING", "EXPECTED": self = .running
+        default: self = .passed
+        }
+    }
+
+    /// The colors of the status dot on github.com, in light and dark mode.
+    var color: NSColor {
+        let (light, dark): (String, String)
+        switch self {
+        case .passed: (light, dark) = ("1a7f37", "3fb950")
+        case .running: (light, dark) = ("9a6700", "d29922")
+        case .failed: (light, dark) = ("d1242f", "f85149")
+        }
+        return NSColor(name: nil) {
+            hexColor(hex: $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light)
+        }
+    }
+
+    var icon: NSImage? {
+        let symbol: String
+        switch self {
+        case .passed: symbol = "checkmark.circle"
+        case .running: symbol = "clock"
+        case .failed: symbol = "xmark.circle"
+        }
+        guard let image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: 15, weight: .medium).applying(.init(paletteColors: [color]))) else { return nil }
+        // Drawn into a plain image, as a menu shrinks symbols.
+        let icon = NSImage(size: image.size, flipped: false) { image.draw(in: $0); return true }
+        icon.accessibilityDescription = "Checks \(rawValue)"
+        return icon
     }
 }
 

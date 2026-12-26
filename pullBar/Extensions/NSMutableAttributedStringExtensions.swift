@@ -33,7 +33,11 @@ extension NSMutableAttributedString {
     
     @discardableResult
     func appendIcon(iconName: String, color: NSColor = NSColor.secondaryLabelColor) -> NSMutableAttributedString {
-        let image = NSImage(named: iconName)?.tint(color: color)
+        appendIcon(NSImage(named: iconName)?.tint(color: color))
+    }
+
+    @discardableResult
+    func appendIcon(_ image: NSImage?) -> NSMutableAttributedString {
         image?.size = NSSize(width: 12, height: 12)
         let image1Attachment = NSTextAttachment()
         image1Attachment.attachmentCell = NSTextAttachmentCell(imageCell: image)
