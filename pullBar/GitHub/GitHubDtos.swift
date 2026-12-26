@@ -58,6 +58,8 @@ struct Pull: Codable {
     var deletions: Int?
     var additions: Int?
     var reviews: Review
+    var latestOpinionatedReviews: Nodes<OpinionatedReview>?
+    var reviewRequests: Nodes<ReviewRequest>?
     var author: User?
     var repository: Repository
     var commits: CommitsNodes?
@@ -74,6 +76,8 @@ struct Pull: Codable {
         case deletions
         case additions
         case reviews
+        case latestOpinionatedReviews
+        case reviewRequests
         case author
         case repository
         case commits
@@ -117,6 +121,35 @@ struct UserNode: Codable {
     enum CodingKeys: String, CodingKey {
         case author
         case viewerDidAuthor
+    }
+}
+
+struct OpinionatedReview: Codable, Hashable {
+    var state: String
+    var author: Reviewer?
+    var viewerDidAuthor: Bool
+}
+
+struct ReviewRequest: Codable, Hashable {
+    var requestedReviewer: Reviewer?
+}
+
+/// A review author or requested reviewer. `login` is absent for requested teams.
+struct Reviewer: Codable, Hashable {
+    var login: String?
+}
+
+extension Pull {
+    /// Latest approve / request-changes review of each reviewer that is still an
+    /// approval, leaving out reviewers who have since been asked to review again.
+    var currentApprovals: [OpinionatedReview] {
+        let reRequested = Set((reviewRequests?.nodes ?? []).compactMap { $0.requestedReviewer?.login })
+
+        return (latestOpinionatedReviews?.nodes ?? []).filter { review in
+            guard review.state == "APPROVED" else { return false }
+            guard let login = review.author?.login else { return true }
+            return !reRequested.contains(login)
+        }
     }
 }
 
